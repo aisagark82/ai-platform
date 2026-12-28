@@ -1,0 +1,50 @@
+name: Platform
+on:
+  pull_request:              # a change is proposed
+    branches: [main]
+    paths: ['infra/**']
+  push:                      # a change is merged
+    branches: [main]
+    paths: ['infra/**']      # agent changes will never trigger this
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    environment: preview     # look-only account
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the Bicep file
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Preview changes
+        run: |
+          az deployment group what-if -g rg-aiplat-dev \
+            -f infra/main.bicep -p env=dev team=platform \
+            --validation-level ProviderNoRbac
+
+  deploy:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: dev         # account that can make changes
+    concurrency: platform-dev   # one deployment at a time
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy
+        run: |
+          az deployment group create -g rg-aiplat-dev -n "gh-${{ github.run_number }}" \
+            -f infra/main.bicep -p env=dev team=platform \
+            --query properties.provisioningState -o tsv
