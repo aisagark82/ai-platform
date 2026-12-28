@@ -2,7 +2,7 @@
 @allowed(['dev', 'prod'])
 param env string
 param team string
-param modelCapacity int = 10   // thousands of tokens per minute
+param modelCapacity int = 20   // thousands of tokens per minute
 param location string = resourceGroup().location
 
 var foundryName = 'aif-${team}-${env}-${take(uniqueString(resourceGroup().id), 6)}'
@@ -41,6 +41,7 @@ resource model 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   properties: {
     model: { format: 'OpenAI', name: 'gpt-5-mini', version: '2025-08-07' }
     versionUpgradeOption: 'NoAutoUpgrade'
+    raiPolicyName: 'Microsoft.DefaultV2'
   }
   dependsOn: [ project ]
 }
